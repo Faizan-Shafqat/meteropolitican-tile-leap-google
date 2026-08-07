@@ -1,0 +1,9 @@
+node_modules/
+.env
+.DS_Store
+key
+key.pub
+*.pem
+client_secret*.json
+**/credentials*.json
+text.txt
