@@ -50,7 +50,11 @@ export function extractGclid(jobPayload) {
   const gclidField =
     fields.find((f) => f.name === "GCLID") ||
     fields.find((f) => String(f.id) === "17604");
-  return gclidField?.value || null;
+  
+  if (!gclidField || !gclidField.value) return null;
+
+  // Clean the string by removing "gclid " if it exists, and trimming whitespace
+  return gclidField.value.replace(/^gclid\s+/i, '').trim();
 }
 
 export function extractSaleAmount(financialPayload) {
