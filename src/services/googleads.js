@@ -1,13 +1,11 @@
-import { OAuth2Client } from "google-auth-library";
+import { GoogleAuth } from "google-auth-library";
 import { config } from "../config.js";
 
 const INGEST_URL = "https://datamanager.googleapis.com/v1/events:ingest";
 
 function assertGoogleConfig() {
   const missing = [];
-  if (!config.googleClientId) missing.push("GOOGLE_CLIENT_ID");
-  if (!config.googleClientSecret) missing.push("GOOGLE_CLIENT_SECRET");
-  if (!config.googleRefreshToken) missing.push("GOOGLE_REFRESH_TOKEN");
+  if (!config.googleServiceAccountBase64) missing.push("GOOGLE_SERVICE_ACCOUNT_BASE64");
   if (!config.googleAdsCustomerId) missing.push("GOOGLE_ADS_CUSTOMER_ID");
   if (!config.googleConversionActionId) {
     missing.push("GOOGLE_CONVERSION_ACTION_ID");
@@ -21,14 +19,16 @@ function assertGoogleConfig() {
 
 async function getAccessToken() {
   assertGoogleConfig();
-  const client = new OAuth2Client(
-    config.googleClientId,
-    config.googleClientSecret,
+  const keyFileJson = JSON.parse(
+    Buffer.from(config.googleServiceAccountBase64, "base64").toString("utf-8")
   );
-  client.setCredentials({ refresh_token: config.googleRefreshToken });
-  const { token } = await client.getAccessToken();
+  const auth = new GoogleAuth({
+    credentials: keyFileJson,
+    scopes: ["https://www.googleapis.com/auth/datamanager"],
+  });
+  const token = await auth.getAccessToken();
   if (!token) {
-    const err = new Error("Failed to refresh Google access token");
+    const err = new Error("Failed to get access token from Service Account");
     err.status = 401;
     throw err;
   }

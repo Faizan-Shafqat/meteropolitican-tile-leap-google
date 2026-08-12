@@ -18,7 +18,10 @@ app.get("/health", (req, res) => {
 app.get("/google/login", (req, res) => {
   const clientId = process.env.GOOGLE_CLIENT_ID;
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
-  const redirectUri = `https://${req.get('host')}/oauth2callback`;
+  
+  // Dynamically determine http vs https based on if we are running locally or on DigitalOcean
+  const protocol = req.hostname.includes("localhost") ? "http" : "https";
+  const redirectUri = `${protocol}://${req.get('host')}/oauth2callback`;
 
   if (!clientId || !clientSecret) {
     return res.status(400).send("Error: GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must be set in the environment.");
@@ -44,7 +47,9 @@ app.get("/oauth2callback", async (req, res) => {
 
   const clientId = process.env.GOOGLE_CLIENT_ID;
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
-  const redirectUri = `https://${req.get('host')}/oauth2callback`;
+  
+  const protocol = req.hostname.includes("localhost") ? "http" : "https";
+  const redirectUri = `${protocol}://${req.get('host')}/oauth2callback`;
 
   try {
     const client = new OAuth2Client(clientId, clientSecret, redirectUri);

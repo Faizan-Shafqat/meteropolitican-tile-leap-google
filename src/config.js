@@ -14,9 +14,7 @@ export const config = {
     "https://api.jobprogress.com/api/v3",
   soldStageName: process.env.SOLD_STAGE_NAME || "Contract Paperwork",
 
-  googleClientId: process.env.GOOGLE_CLIENT_ID || "",
-  googleClientSecret: process.env.GOOGLE_CLIENT_SECRET || "",
-  googleRefreshToken: process.env.GOOGLE_REFRESH_TOKEN || "",
+  googleServiceAccountBase64: process.env.GOOGLE_SERVICE_ACCOUNT_BASE64 || "",
   googleAdsCustomerId: cleanCustomerId(process.env.GOOGLE_ADS_CUSTOMER_ID),
   googleConversionActionId: String(
     process.env.GOOGLE_CONVERSION_ACTION_ID || "",
