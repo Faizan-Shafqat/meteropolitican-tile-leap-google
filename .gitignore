@@ -7,3 +7,4 @@ key.pub
 client_secret*.json
 **/credentials*.json
 text.txt
+.json
