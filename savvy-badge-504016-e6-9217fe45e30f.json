@@ -1,0 +1,13 @@
+{
+  "type": "service_account",
+  "project_id": "savvy-badge-504016-e6",
+  "private_key_id": "9217fe45e30faaa4dce3248f108ffe641abf9891",
+  "private_key": "-----BEGIN PRIVATE KEY-----\nMIIEvwIBADANBgkqhkiG9w0BAQEFAASCBKkwggSlAgEAAoIBAQDPKfQHfadQmJja\njOXBh5s2uyOiweW2q/tL/fG3wpS2AhS3VXRYv2xZPrd2/Pxy1PDuDH/g3fbxg4Ow\nABrkJvKc23bbbB6vNJHSejKMc+Rw+dM+yKnwtr/XD8gJ5wldJ5ri+i6s8VYl4hst\nNO/CCBXVBteXEQA232r+3L757LLj1euY99rkJzebWoEmH7Mi3zNIdyIsK9NiQZNn\nKvu5yu47ykZgJaDG/pN4Z9Xh+n9Ex9zL8jzLgJpw7vU4TetoeiFAtvzm4AHBpQJ6\npDPrfWydpfyF6tOUn5sZ2b8YCiOPu5zjtKBw7ZLJFR9AwBfJNX5aLavOhfe+fQst\n88/NKo8tAgMBAAECggEACzyl1CAwiqfJpr/SGJYanl82lstOAq4VIpvtgr+xtvup\nlFY0yjmROXgJleaGv6h67Gv40Gw0dbOMrufFOE8/2q/xea5wLaW8K9QIA46nu1Rk\nbSPk9T3HGHXD2Sb93t6D7BWQ9ugyTuS9qk0+8gyOjpsL56b67Cm15ol3wcZhNQga\nRlicepfMytBih6cze2tHV7prta7I3sMP4zkXPRoPOx0lSHc+C444wSBxymYDn5Xa\ndI2YqoeR5UZlIZwDv7v38Ym5BTA0wenyfaPLKNV3l9UXQTs+o1NtDdW09/WRofdF\nUOileWmisTd8pG7cOTyq0kD2/jj6IOdY7ee65POgywKBgQD2LTl8IvNfEybToaS4\nCMb6plorovhl+N88Xb1qnfzV54OLllfdk3sWmZbxt7RVEiuMa6L4p/s9EgA/9Ggg\nICfUWrNCgAd/7K1FB9+3rBe3m4akIPXflDp3W3qxC5LsWsm1plyTCCfMn4+DAvU/\nWqDFgecVOa8vUBYyhXcmI0kuxwKBgQDXbjNJVvLordpOkEAKBjlLCFGlbZJZ0gCU\n1C/OF1Snh6GxCMdaN+xd5BhAcG4t7Fysktw0/p7W29ImJdhTVhKXNIKynlpLHbxb\n3LqDhiFrH6vT2iw1sqOAPVmuELMpRPy1jHFWgwm5bR5mRa2DH6YV237sAFKuzXmL\nz/aocDHuawKBgQDulc4MvWLZVhpfKV4W7orKCceCWyQa0CSqwL7/Qbb1KLeY5VCq\n8nBs6tYb1krz1/RU10zPaR5ZhcSwNxNjb0aqzGzHmoWqOZuEN6levW8PB7BqCXfC\nBErVutciF3GBmEu9vUojRdgsvMe91XQSvqbqRIfNTma2mAurUyay06ftqQKBgQCu\nfFJLz4HVFaLgyRMlS18yN52xiGrmFyJjaO0DVoA5ZLCArCSTHQJ0FZ/S6X1D8tIo\n8JYs0iIi0k6GmVZ6QRezolNNitaFSqNaIBBtIMGGe1N3tpjiMTseThKJ2nrSLU8l\nWIgf0uiYaBocKclcj9C8mVhWm/hcHo6YwCr+yEiY2wKBgQC2R3bOwXKZdb5niO66\n/UgH+wbh9jFUr+zkXgi2RXsfOJF2cWeIrNE6AfWC802cYR2vDeQc74dsAPSGg0KO\n0VqetmB/KU/xeZBvxl2gcWd5NmZw3H1xk+iqplV8QSTK51G6043Lu0skPJSdgNTK\nZhR5DJnUjHdE91W3NPAJRZq+Ow==\n-----END PRIVATE KEY-----\n",
+  "client_email": "leap-server@savvy-badge-504016-e6.iam.gserviceaccount.com",
+  "client_id": "103703949557185284220",
+  "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+  "token_uri": "https://oauth2.googleapis.com/token",
+  "auth_provider_x509_cert_url": "https://www.googleapis.com/oauth2/v1/certs",
+  "client_x509_cert_url": "https://www.googleapis.com/robot/v1/metadata/x509/leap-server%40savvy-badge-504016-e6.iam.gserviceaccount.com",
+  "universe_domain": "googleapis.com"
+}

@@ -1,0 +1,13 @@
+{
+  "type": "service_account",
+  "project_id": "extreme-unison-504417-e3",
+  "private_key_id": "9be4ccc6a2ccff41113e6613e62014f79423da67",
+  "private_key": "-----BEGIN PRIVATE KEY-----\nMIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQDPLzZ/i/T73NxR\nTac866QG72eL4VU/MbMTZ/+qxC2+gaAXyw8H8H1RLnxW7F1tw8IxR3zJvJSryVWN\nKXn3k/Ps982weZYsDcP0nHxn7hTYpAruo0Qi7FW7XgPfRyAOTrT2/LaZ7HcUznKt\n3byr5GfWQXQclRUsF77PqRvhDkXAmLYkt7EAt5Gv4wT5Iz3jGqbG/Xm0UiNn2pOD\nx/RG6zyRplxtP2YyKEzLYc+Ix+OpOlyHTups/bIJatkmEI7p10+tYK/1x1QSnaZR\n82eTrnEKPGqtAUJ0vwurLl98wBEwzcl66X8pzNnB54kpeeDR2qkWNHzLsaopR05l\nf3Ix/b7VAgMBAAECggEABT5t6/EEKJrItcMYJEXXjzhgf80afgC5Rli3wx/3g26e\n+XMxhHMtDNC3I3EUlUpi4CHt0eJUxftQz8OYu3AyeJE2Es0lBKTtjIOob236d5hB\nUZRuzU57hgRFZ1GSyWHrGSRAz+kJA40NIILv+07K5QSflnicglLwiKuAUeQtVkhL\njWcl1MkDtNknU+8XRqCJdSYJirpYaOuXMo74xYHZlj61K7VBH03Mun+StDGm/o35\nBAtaGOg/zzDfoIJ5KAFBwR9REe2YmdiSy5bqUniw5QAYj1meUwGvKxoyhMq/PCNi\nbM0fllPElvpDAVawHhURZfjaidE72qe4Q/DBLSViMQKBgQDm/OG8Bxf1yZQ1TzzN\n/0kzoobRtDAPRMs5GtCA1wnWPg+jIy9LhoEE/b9W7mNERiuqhsBSE9Pybaq3bpLD\nQ9wRiiMI8SFZNFpmrcwZOhrXpJZcyCqyexGSKlKeOVFiq/ad8elbnjK6Sqnp4OCD\nwAgIjFVUaAd8vOzi/7ji6DAyBQKBgQDlnnytfZohpoNB20ycnOR1UCP7Qsio80FW\nwpumI4Fj17DlcQsnM3qE1abqYe3pUbM0GjJb9sym9oI70SwgsHNtnR1KOef9zzoV\nIso335MAp6qFR2QPFn9+tNnOnWf2zZcS0C3gkofixmXeASbRDDz3ML554649pTaq\nQ3jVwbXikQKBgQDJSVkU10Gj6BOFGRWtlWce3eSKXXD7/UDy9FD51Wo3DkHmMcUH\nFaDczpqskHRkjJmEsoRpgenSeoqn6m1uR3ZAupWpNyeOarbUf2M6II4/mKeHFs9O\nVTyMmOECDITFbYEtRh/KvOMLwACtVE+RwAfAGzpIoZbUtnXfomRlJ1zIWQKBgQDK\ng8qAlRuAfESdq9XY9wMDeIgTjeY+JDVHWOJAWGZA8bXh1p64l02CpJDPfUmAk38S\n/9vUgkojI5zfNu/NcPKNBZoUohe7Ia6ff4yMVNJpLHdXjwxvxi7ySH0lHmzYHqEU\nhalAvNu+Ja8oaymaDEok1cfY5vcBBZq99j43gN5zEQKBgH9GoC9DvHyU4ASenGoh\nz4rxpJRPyg1npRKmR98b769Kkz79UA3LNopktBL+CAYovNcdK7bnChexxGTVldvO\nPlyMj3qO7B3VSBeckCyQIJ+Ixzd30B1QTlkNgoEUD8oxicB4Xft9fqFSJQRNXpii\nm0KPPHZHsQqgtmho28l9LTVM\n-----END PRIVATE KEY-----\n",
+  "client_email": "ads-integration@extreme-unison-504417-e3.iam.gserviceaccount.com",
+  "client_id": "113573165590914353584",
+  "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+  "token_uri": "https://oauth2.googleapis.com/token",
+  "auth_provider_x509_cert_url": "https://www.googleapis.com/oauth2/v1/certs",
+  "client_x509_cert_url": "https://www.googleapis.com/robot/v1/metadata/x509/ads-integration%40extreme-unison-504417-e3.iam.gserviceaccount.com",
+  "universe_domain": "googleapis.com"
+}
