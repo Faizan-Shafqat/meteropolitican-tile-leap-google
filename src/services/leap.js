@@ -58,10 +58,14 @@ export function extractGclid(jobPayload) {
 }
 
 export function extractSaleAmount(financialPayload) {
-  const data = financialPayload?.data || financialPayload || {};
+  let data = financialPayload?.data || financialPayload || {};
+  if (Array.isArray(data)) {
+    data = data[0] || {};
+  }
   const amount =
     data.final_job_total ??
     data.total_job_price ??
+    data.total_job_revenue ??
     data.total ??
     null;
   return amount == null ? null : Number(amount);

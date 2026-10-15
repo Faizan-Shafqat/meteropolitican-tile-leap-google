@@ -98,7 +98,10 @@ router.post("/", async (req, res) => {
           validateOnly: req.query.validateOnly === "1",
         });
         log("Google Ads upload result:", {
-          jobId,
+          jobId, // Internal database ID
+          jobNumber: jobPayload?.data?.number || "N/A", // Human-readable UI number
+          customerName: customer ? `${customer.first_name || ""} ${customer.last_name || ""}`.trim() : "N/A",
+          saleAmount, // Extracted contract value sent to Google Ads
           gclid,
           status: googleAds.status,
           requestId: googleAds.requestId, // PROOF OF DELIVERY
