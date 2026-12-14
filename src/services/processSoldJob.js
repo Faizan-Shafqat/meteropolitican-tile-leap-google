@@ -13,10 +13,16 @@ import { log, error } from "../utils/logger.js";
 /**
  * Shared sold-job handler for webhook + backfill.
  * Never uploads when GCLID is missing or sale amount is 0/null.
+ * Financial summary is fetched only when a GCLID is present.
  */
 export async function processSoldJob(
   jobId,
-  { validateOnly = false, probeOnly = false, source = "webhook" } = {},
+  {
+    validateOnly = false,
+    probeOnly = false,
+    source = "webhook",
+    jobHint = null,
+  } = {},
 ) {
   if (config.heldJobIds.has(String(jobId))) {
     log("Google Ads upload result:", {
@@ -46,10 +52,57 @@ export async function processSoldJob(
   const jobPayload = await getJobWithCustomer(jobId);
   const gclid = extractGclid(jobPayload);
 
+  const customer = jobPayload?.data?.customer || null;
+  const awardedDate = jobPayload?.data?.awarded_date ?? null;
+  const conversionDateTime = toConversionTimestamp(
+    awardedDate,
+    config.googleAdsTimezone,
+  );
+  const customerName = customer
+    ? `${customer.first_name || ""} ${customer.last_name || ""}`.trim()
+    : jobHint
+      ? `${jobHint.first_name || ""} ${jobHint.last_name || ""}`.trim() || "N/A"
+      : "N/A";
+  const jobNumber = jobPayload?.data?.number || jobHint?.number || "N/A";
+  const transactionId = `leap-job-${jobId}`;
+
+  const baseLog = {
+    source,
+    jobId,
+    jobNumber,
+    customerName,
+    gclid,
+    conversionDateTime,
+    transactionId,
+  };
+
+  if (!gclid) {
+    const result = { status: "skipped", reason: "No GCLID" };
+    log("Google Ads upload result:", {
+      ...baseLog,
+      saleAmount: null,
+      status: result.status,
+      reason: result.reason,
+    });
+    return {
+      ok: true,
+      gclid,
+      saleAmount: null,
+      conversionDateTime,
+      transactionId,
+      jobPayload,
+      financialPayload: null,
+      financialError: null,
+      googleAds: result,
+      job: summarizeJob(jobPayload, jobId, awardedDate),
+      customer: summarizeCustomer(customer),
+    };
+  }
+
+  // Only hit financial_summary when we have a GCLID (saves Leap quota).
   let financialPayload = null;
   let saleAmount = null;
   let financialError = null;
-
   try {
     financialPayload = await getFinancialSummary(jobId);
     saleAmount = extractSaleAmount(financialPayload);
@@ -61,50 +114,7 @@ export async function processSoldJob(
     };
   }
 
-  const customer = jobPayload?.data?.customer || null;
-  const awardedDate = jobPayload?.data?.awarded_date ?? null;
-  const conversionDateTime = toConversionTimestamp(
-    awardedDate,
-    config.googleAdsTimezone,
-  );
-  const customerName = customer
-    ? `${customer.first_name || ""} ${customer.last_name || ""}`.trim()
-    : "N/A";
-  const jobNumber = jobPayload?.data?.number || "N/A";
-  const transactionId = `leap-job-${jobId}`;
-
-  const baseLog = {
-    source,
-    jobId,
-    jobNumber,
-    customerName,
-    saleAmount,
-    gclid,
-    conversionDateTime,
-    transactionId,
-  };
-
-  if (!gclid) {
-    const result = { status: "skipped", reason: "No GCLID" };
-    log("Google Ads upload result:", {
-      ...baseLog,
-      status: result.status,
-      reason: result.reason,
-    });
-    return {
-      ok: true,
-      gclid,
-      saleAmount,
-      conversionDateTime,
-      transactionId,
-      jobPayload,
-      financialPayload,
-      financialError,
-      googleAds: result,
-      job: summarizeJob(jobPayload, jobId, awardedDate),
-      customer: summarizeCustomer(customer),
-    };
-  }
+  baseLog.saleAmount = saleAmount;
 
   if (!hasUploadableSaleAmount(saleAmount)) {
     const result = {

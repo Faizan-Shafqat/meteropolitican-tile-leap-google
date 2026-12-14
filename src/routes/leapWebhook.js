@@ -1,6 +1,10 @@
 ﻿import { Router } from "express";
 import { config } from "../config.js";
 import { processSoldJob } from "../services/processSoldJob.js";
+import {
+  beginWebhookWork,
+  endWebhookWork,
+} from "../services/leapRateLimit.js";
 import { log, error } from "../utils/logger.js";
 
 const router = Router();
@@ -30,6 +34,8 @@ router.post("/", async (req, res) => {
   const results = [];
   const validateOnly = req.query.validateOnly === "1";
 
+  beginWebhookWork();
+  try {
   for (const event of events) {
     const base = {
       action: event?.action,
@@ -95,6 +101,9 @@ router.post("/", async (req, res) => {
     soldStageName: config.soldStageName,
     results,
   });
+  } finally {
+    endWebhookWork();
+  }
 });
 
 export default router;

@@ -1,6 +1,7 @@
 import { config } from "../config.js";
+import { scheduleLeapCall } from "./leapRateLimit.js";
 
-async function leapGet(path) {
+async function leapGetRaw(path) {
   const url = `${config.leapBaseUrl}${path}`;
 
   const response = await fetch(url, {
@@ -30,6 +31,10 @@ async function leapGet(path) {
   }
 
   return data;
+}
+
+async function leapGet(path) {
+  return scheduleLeapCall(() => leapGetRaw(path));
 }
 
 function asFieldList(fields) {
@@ -77,7 +82,6 @@ export async function getFinancialSummary(jobId) {
 
 /**
  * Jobs awarded within the last `withinDays` days, any current stage.
- * Uses awardedOnly when Leap accepts it; always filters awarded_date in code.
  */
 export async function listAwardedJobsWithinDays({
   withinDays = 90,
@@ -89,17 +93,10 @@ export async function listAwardedJobsWithinDays({
   const seen = new Set();
   let consecutiveOldPages = 0;
 
-  const pageDelayMs = Number(process.env.LEAP_PAGE_DELAY_MS || 1500);
-
   for (let page = 1; page <= maxPages; page += 1) {
-    if (page > 1) {
-      await new Promise((r) => setTimeout(r, pageDelayMs));
-    }
-
     const qs = new URLSearchParams();
     qs.set("limit", String(limit));
     qs.set("page", String(page));
-    // Prefer awarded jobs when the API supports it (ignored if unsupported).
     qs.set("awarded_only", "1");
     qs.append("includes[]", "customer");
     qs.append("includes[]", "customer.custom_fields");
@@ -109,12 +106,7 @@ export async function listAwardedJobsWithinDays({
     try {
       payload = await leapGet(`/jobs?${qs.toString()}`);
     } catch (err) {
-      if (err.status === 429) {
-        const retryAfter = 20;
-        await new Promise((r) => setTimeout(r, retryAfter * 1000));
-        payload = await leapGet(`/jobs?${qs.toString()}`);
-      } else if (err.status === 400 || err.status === 422) {
-        // Some tenants reject awarded_only — retry without it.
+      if (err.status === 400 || err.status === 422) {
         const qs2 = new URLSearchParams();
         qs2.set("limit", String(limit));
         qs2.set("page", String(page));
@@ -148,7 +140,6 @@ export async function listAwardedJobsWithinDays({
       consecutiveOldPages = 0;
     } else {
       consecutiveOldPages += 1;
-      // Listing is usually newest-first; stop after a few pages with no in-window awards.
       if (consecutiveOldPages >= 3 && matches.length > 0) break;
     }
 
@@ -180,6 +171,11 @@ export function extractGclid(jobPayload) {
   }
 
   return candidates.find(Boolean) || null;
+}
+
+/** Extract GCLID from a list-row job object (may already include customer). */
+export function extractGclidFromListJob(job) {
+  return extractGclid({ data: job });
 }
 
 export function extractSaleAmount(financialPayload) {

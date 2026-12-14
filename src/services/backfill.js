@@ -1,30 +1,52 @@
 import { config } from "../config.js";
-import { listAwardedJobsWithinDays } from "./leap.js";
+import {
+  listAwardedJobsWithinDays,
+  extractGclidFromListJob,
+} from "./leap.js";
 import { processSoldJob } from "./processSoldJob.js";
 import { uploadOfflineConversion } from "./googleads.js";
 import { isOutsideClickWindow } from "../utils/gclidAge.js";
+import { isWebhookBusy } from "./leapRateLimit.js";
 import { log, error } from "../utils/logger.js";
 
 let running = false;
 let timer = null;
 
-/** jobId -> last successfully uploaded saleAmount (process memory only). */
+/** jobId -> last successfully uploaded/validated saleAmount (process memory). */
 const uploadedAmounts = new Map();
+
+/** jobId -> expiresAt ms — skip re-probing known no-GCLID jobs. */
+const noGclidUntil = new Map();
+const NO_GCLID_TTL_MS = Number(
+  process.env.NO_GCLID_CACHE_HOURS || 6,
+) * 60 * 60 * 1000;
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function rememberNoGclid(jobId) {
+  noGclidUntil.set(String(jobId), Date.now() + NO_GCLID_TTL_MS);
+}
+
+function isCachedNoGclid(jobId) {
+  const until = noGclidUntil.get(String(jobId));
+  if (!until) return false;
+  if (Date.now() > until) {
+    noGclidUntil.delete(String(jobId));
+    return false;
+  }
+  return true;
+}
+
+async function waitForWebhookIdle() {
+  while (isWebhookBusy()) {
+    await sleep(300);
+  }
+}
+
 /**
- * Hourly Leap recompute (no disk).
- * Scans jobs awarded in the last ~90 days (any stage), not only current Contract Paperwork.
- * - pending if amount <= 0
- * - skip if no GCLID / held
- * - skip if click/awarded outside ~90 days
- * - skip if same amount already uploaded this process life
- * - default dry-run (validateOnly) until BACKFILL_VALIDATE_ONLY=0
- * - throttle between jobs for Leap ~60 req/min
- * - ALERT logs on errors / stale pending
+ * Hourly Leap recompute (no disk), dry-run by default.
  */
 export async function runSoldStageBackfill({ validateOnly } = {}) {
   if (running) {
@@ -34,7 +56,6 @@ export async function runSoldStageBackfill({ validateOnly } = {}) {
 
   running = true;
   const started = Date.now();
-  // Default safe: dry-run until BACKFILL_VALIDATE_ONLY=0 is set in DO env.
   const dryRun =
     validateOnly === true ||
     (validateOnly !== false && config.backfillValidateOnly);
@@ -47,16 +68,20 @@ export async function runSoldStageBackfill({ validateOnly } = {}) {
     held: 0,
     agedOut: 0,
     alreadyUploaded: 0,
+    cachedNoGclid: 0,
     errors: 0,
     dryRun,
     jobs: [],
   };
 
   try {
+    await waitForWebhookIdle();
+
     log("Backfill starting (awarded within 90 days, any stage):", {
       dryRun,
       heldJobIds: [...config.heldJobIds],
     });
+
     const jobs = await listAwardedJobsWithinDays({
       withinDays: 90,
       limit: 50,
@@ -66,7 +91,7 @@ export async function runSoldStageBackfill({ validateOnly } = {}) {
 
     for (const job of jobs) {
       const jobId = job.id;
-      await sleep(config.backfillJobDelayMs);
+      await waitForWebhookIdle();
 
       try {
         if (config.heldJobIds.has(String(jobId))) {
@@ -76,19 +101,54 @@ export async function runSoldStageBackfill({ validateOnly } = {}) {
             status: "held",
             reason: "Job ID is on HELD_JOB_IDS — manual approval required",
           });
-          log("Backfill held job skipped:", { jobId });
+          log("Backfill held job skipped:", {
+            jobId,
+            jobNumber: job.number,
+          });
           continue;
+        }
+
+        if (isCachedNoGclid(jobId)) {
+          summary.cachedNoGclid += 1;
+          summary.jobs.push({
+            jobId,
+            status: "skipped",
+            reason: "Cached no GCLID",
+          });
+          continue;
+        }
+
+        // Cheap skip from list payload when customer fields are already present.
+        const listGclid = extractGclidFromListJob(job);
+        if (listGclid === null) {
+          // Still need a full fetch when list omitted custom fields — processSoldJob handles that.
         }
 
         const probe = await processSoldJob(jobId, {
           probeOnly: true,
           source: "backfill-probe",
+          jobHint: {
+            number: job.number,
+            first_name: job.customer?.first_name,
+            last_name: job.customer?.last_name,
+          },
         });
         const status = probe.googleAds?.status;
+        const customerName = probe.customer
+          ? `${probe.customer.first_name || ""} ${probe.customer.last_name || ""}`.trim()
+          : "N/A";
+        const jobNumber = probe.job?.number || job.number || "N/A";
 
         if (status === "skipped") {
+          rememberNoGclid(jobId);
           summary.skipped += 1;
-          summary.jobs.push({ jobId, status: "skipped", reason: "No GCLID" });
+          summary.jobs.push({
+            jobId,
+            jobNumber,
+            customerName,
+            status: "skipped",
+            reason: "No GCLID",
+          });
           continue;
         }
 
@@ -96,6 +156,8 @@ export async function runSoldStageBackfill({ validateOnly } = {}) {
           summary.pending += 1;
           summary.jobs.push({
             jobId,
+            jobNumber,
+            customerName,
             status: "pending",
             saleAmount: probe.saleAmount,
           });
@@ -107,6 +169,8 @@ export async function runSoldStageBackfill({ validateOnly } = {}) {
             if (ageDays >= 2) {
               error("ALERT pending sold job older than 2 days:", {
                 jobId,
+                jobNumber,
+                customerName,
                 awarded,
                 saleAmount: probe.saleAmount,
               });
@@ -119,6 +183,8 @@ export async function runSoldStageBackfill({ validateOnly } = {}) {
           summary.agedOut += 1;
           summary.jobs.push({
             jobId,
+            jobNumber,
+            customerName,
             status: "aged_out",
             reason: "Outside 90-day window",
           });
@@ -134,13 +200,16 @@ export async function runSoldStageBackfill({ validateOnly } = {}) {
           summary.alreadyUploaded += 1;
           summary.jobs.push({
             jobId,
+            jobNumber,
+            customerName,
             status: "already_uploaded",
             saleAmount: probe.saleAmount,
           });
           continue;
         }
 
-        // Reuse Leap probe data — do not fetch the job a second time.
+        await waitForWebhookIdle();
+
         let googleAds;
         try {
           googleAds = await uploadOfflineConversion({
@@ -154,6 +223,8 @@ export async function runSoldStageBackfill({ validateOnly } = {}) {
           log("Google Ads upload result:", {
             source: "backfill",
             jobId,
+            jobNumber,
+            customerName,
             saleAmount: probe.saleAmount,
             gclid: probe.gclid,
             status: googleAds.status,
@@ -167,6 +238,8 @@ export async function runSoldStageBackfill({ validateOnly } = {}) {
           };
           error("ALERT backfill upload error:", {
             jobId,
+            jobNumber,
+            customerName,
             message: googleErr.message,
           });
         }
@@ -174,6 +247,8 @@ export async function runSoldStageBackfill({ validateOnly } = {}) {
         const liveStatus = googleAds?.status || "unknown";
         summary.jobs.push({
           jobId,
+          jobNumber,
+          customerName,
           status: liveStatus,
           saleAmount: probe.saleAmount,
           requestId: googleAds?.requestId || null,
@@ -206,6 +281,7 @@ export async function runSoldStageBackfill({ validateOnly } = {}) {
       held: summary.held,
       agedOut: summary.agedOut,
       alreadyUploaded: summary.alreadyUploaded,
+      cachedNoGclid: summary.cachedNoGclid,
       errors: summary.errors,
     };
     log("Backfill finished:", finished);
@@ -227,11 +303,12 @@ export function startBackfillScheduler() {
   const interval = config.backfillIntervalMs;
   log(`Backfill scheduler starting (every ${interval}ms)`);
 
+  // Delay first run so deploy + webhook traffic settle; avoid stacking with report.
   setTimeout(() => {
     runSoldStageBackfill().catch((err) =>
       error("ALERT initial backfill failed:", err.message),
     );
-  }, 15_000);
+  }, 60_000);
 
   timer = setInterval(() => {
     runSoldStageBackfill().catch((err) =>
