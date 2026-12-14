@@ -32,7 +32,8 @@ export async function buildAwardedGclidReport({
 
   for (const job of jobs) {
     const jobId = job.id;
-    await sleep(config.backfillJobDelayMs);
+    // Slower than hourly backfill — report does 2+ Leap calls per job.
+    await sleep(Math.max(config.backfillJobDelayMs, 2000));
 
     try {
       const held = config.heldJobIds.has(String(jobId));

@@ -89,7 +89,13 @@ export async function listAwardedJobsWithinDays({
   const seen = new Set();
   let consecutiveOldPages = 0;
 
+  const pageDelayMs = Number(process.env.LEAP_PAGE_DELAY_MS || 1500);
+
   for (let page = 1; page <= maxPages; page += 1) {
+    if (page > 1) {
+      await new Promise((r) => setTimeout(r, pageDelayMs));
+    }
+
     const qs = new URLSearchParams();
     qs.set("limit", String(limit));
     qs.set("page", String(page));
@@ -103,8 +109,12 @@ export async function listAwardedJobsWithinDays({
     try {
       payload = await leapGet(`/jobs?${qs.toString()}`);
     } catch (err) {
-      // Some tenants reject awarded_only — retry without it.
-      if (err.status === 400 || err.status === 422) {
+      if (err.status === 429) {
+        const retryAfter = 20;
+        await new Promise((r) => setTimeout(r, retryAfter * 1000));
+        payload = await leapGet(`/jobs?${qs.toString()}`);
+      } else if (err.status === 400 || err.status === 422) {
+        // Some tenants reject awarded_only — retry without it.
         const qs2 = new URLSearchParams();
         qs2.set("limit", String(limit));
         qs2.set("page", String(page));
