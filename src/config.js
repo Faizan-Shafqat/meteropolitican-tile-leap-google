@@ -28,4 +28,6 @@ export const config = {
   backfillIntervalMs: Number(
     process.env.BACKFILL_INTERVAL_MS || 60 * 60 * 1000,
   ),
+  // ~2 Leap GETs per job; 1200ms keeps well under 60 req/min.
+  backfillJobDelayMs: Number(process.env.BACKFILL_JOB_DELAY_MS || 1200),
 };

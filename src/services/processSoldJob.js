@@ -14,7 +14,10 @@ import { log, error } from "../utils/logger.js";
  * Shared sold-job handler for webhook + backfill.
  * Never uploads when GCLID is missing or sale amount is 0/null.
  */
-export async function processSoldJob(jobId, { validateOnly = false, source = "webhook" } = {}) {
+export async function processSoldJob(
+  jobId,
+  { validateOnly = false, probeOnly = false, source = "webhook" } = {},
+) {
   const jobPayload = await getJobWithCustomer(jobId);
   const gclid = extractGclid(jobPayload);
 
@@ -57,11 +60,12 @@ export async function processSoldJob(jobId, { validateOnly = false, source = "we
   };
 
   if (!gclid) {
-    const result = {
-      status: "skipped",
-      reason: "No GCLID",
-    };
-    log("Google Ads upload result:", { ...baseLog, status: result.status, reason: result.reason });
+    const result = { status: "skipped", reason: "No GCLID" };
+    log("Google Ads upload result:", {
+      ...baseLog,
+      status: result.status,
+      reason: result.reason,
+    });
     return {
       ok: true,
       gclid,
@@ -82,7 +86,11 @@ export async function processSoldJob(jobId, { validateOnly = false, source = "we
       status: "pending",
       reason: "Sale amount is 0 or missing — will retry on backfill",
     };
-    log("Google Ads upload result:", { ...baseLog, status: result.status, reason: result.reason });
+    log("Google Ads upload result:", {
+      ...baseLog,
+      status: result.status,
+      reason: result.reason,
+    });
     return {
       ok: true,
       gclid,
@@ -93,6 +101,22 @@ export async function processSoldJob(jobId, { validateOnly = false, source = "we
       financialPayload,
       financialError,
       googleAds: result,
+      job: summarizeJob(jobPayload, jobId, awardedDate),
+      customer: summarizeCustomer(customer),
+    };
+  }
+
+  if (probeOnly) {
+    return {
+      ok: true,
+      gclid,
+      saleAmount,
+      conversionDateTime,
+      transactionId,
+      jobPayload,
+      financialPayload,
+      financialError,
+      googleAds: { status: "ready", reason: "Probe only — Google not called" },
       job: summarizeJob(jobPayload, jobId, awardedDate),
       customer: summarizeCustomer(customer),
     };
