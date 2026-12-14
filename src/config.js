@@ -30,9 +30,8 @@ export const config = {
   ),
   // ~2 Leap GETs per job; 1200ms keeps well under 60 req/min.
   backfillJobDelayMs: Number(process.env.BACKFILL_JOB_DELAY_MS || 1200),
-  // Until explicitly approved, backfill only validateOnly (no live Google writes).
-  // Set BACKFILL_VALIDATE_ONLY=0 to allow live restatements.
-  backfillValidateOnly: process.env.BACKFILL_VALIDATE_ONLY !== "0",
+  // Live Google writes by default. Set BACKFILL_VALIDATE_ONLY=1 for dry-run only.
+  backfillValidateOnly: process.env.BACKFILL_VALIDATE_ONLY === "1",
   // Cap live (or validated) Google writes per backfill run. 0 = unlimited.
   // Use 3 for the first live batch so a full 90-day scan cannot dump ~15 at once.
   backfillMaxLivePerRun: Number(process.env.BACKFILL_MAX_LIVE_PER_RUN || 0),
