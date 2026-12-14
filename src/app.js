@@ -69,6 +69,24 @@ app.get("/oauth2callback", async (req, res) => {
   }
 });
 
-app.use("/webhook/leap", leapWebhookRouter)
+app.use("/webhook/leap", leapWebhookRouter);
+
+app.post("/admin/backfill", async (req, res) => {
+  const secret = req.query.key || req.headers["x-webhook-secret"];
+  if (!process.env.WEBHOOK_SECRET || secret !== process.env.WEBHOOK_SECRET) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+  try {
+    const { runSoldStageBackfill } = await import("./services/backfill.js");
+    const validateOnly = req.query.validateOnly === "1";
+    const summary = await runSoldStageBackfill({ validateOnly });
+    return res.status(200).json({ ok: true, validateOnly, summary });
+  } catch (err) {
+    return res.status(500).json({
+      ok: false,
+      error: err.message,
+    });
+  }
+});
 
 export default app

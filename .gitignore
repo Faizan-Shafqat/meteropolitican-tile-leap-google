@@ -7,4 +7,9 @@ key.pub
 client_secret*.json
 **/credentials*.json
 text.txt
-.json
+extreme-unison*.json
+savvy-badge*.json
+tmp.json
+creds*.json
+leap-creds.json
+config.bat

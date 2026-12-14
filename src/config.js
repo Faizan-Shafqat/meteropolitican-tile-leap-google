@@ -21,4 +21,11 @@ export const config = {
   ).trim(),
   googleCurrency: process.env.GOOGLE_CURRENCY || "USD",
   googleEventSource: process.env.GOOGLE_EVENT_SOURCE || "WEB",
+  googleAdsTimezone: process.env.GOOGLE_ADS_TIMEZONE || "America/New_York",
+
+  backfillEnabled: process.env.BACKFILL_ENABLED !== "0",
+  // Default: hourly recompute from Leap (survives restarts; no disk).
+  backfillIntervalMs: Number(
+    process.env.BACKFILL_INTERVAL_MS || 60 * 60 * 1000,
+  ),
 };

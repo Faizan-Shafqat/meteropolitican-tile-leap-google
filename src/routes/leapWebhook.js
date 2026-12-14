@@ -1,22 +1,7 @@
-import { Router } from "express";
+﻿import { Router } from "express";
 import { config } from "../config.js";
-import {
-  getJobWithCustomer,
-  getFinancialSummary,
-  extractGclid,
-  extractSaleAmount,
-} from "../services/leap.js";
-import { uploadOfflineConversion } from "../services/googleads.js";
+import { processSoldJob } from "../services/processSoldJob.js";
 import { log, error } from "../utils/logger.js";
-
-function toConversionTimestamp(value) {
-  if (!value) return new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) {
-    return new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
-  }
-  return d.toISOString().replace(/\.\d{3}Z$/, "Z");
-}
 
 const router = Router();
 
@@ -43,6 +28,7 @@ router.post("/", async (req, res) => {
 
   const events = Array.isArray(req.body) ? req.body : [req.body];
   const results = [];
+  const validateOnly = req.query.validateOnly === "1";
 
   for (const event of events) {
     const base = {
@@ -66,91 +52,22 @@ router.post("/", async (req, res) => {
     log("Sold stage detected. Fetching job:", jobId);
 
     try {
-      const jobPayload = await getJobWithCustomer(jobId);
-      const gclid = extractGclid(jobPayload);
-
-      let financialPayload = null;
-      let saleAmount = null;
-      let financialError = null;
-
-      try {
-        financialPayload = await getFinancialSummary(jobId);
-        saleAmount = extractSaleAmount(financialPayload);
-      } catch (finErr) {
-        financialError = {
-          message: finErr.message,
-          status: finErr.status ?? null,
-          body: finErr.body ?? null,
-        };
-      }
-
-      const customer = jobPayload?.data?.customer || null;
-      const awardedDate = jobPayload?.data?.awarded_date ?? null;
-      const conversionDateTime = toConversionTimestamp(awardedDate);
-
-      let googleAds = null;
-      try {
-        googleAds = await uploadOfflineConversion({
-          gclid,
-          saleAmount,
-          conversionDateTime,
-          transactionId: `leap-job-${jobId}`,
-          validateOnly: req.query.validateOnly === "1",
-        });
-        log("Google Ads upload result:", {
-          jobId, // Internal database ID
-          jobNumber: jobPayload?.data?.number || "N/A", // Human-readable UI number
-          customerName: customer ? `${customer.first_name || ""} ${customer.last_name || ""}`.trim() : "N/A",
-          saleAmount, // Extracted contract value sent to Google Ads
-          gclid,
-          status: googleAds.status,
-          requestId: googleAds.requestId, // PROOF OF DELIVERY
-        });
-      } catch (googleErr) {
-        error("Google Ads upload failed:", {
-          message: googleErr.message,
-          status: googleErr.status,
-          body: googleErr.body,
-        });
-        googleAds = {
-          status: "error",
-          message: googleErr.message,
-          statusCode: googleErr.status ?? null,
-          body: googleErr.body ?? null,
-          requestBody: googleErr.requestBody ?? null,
-        };
-      }
-
+      const processed = await processSoldJob(jobId, {
+        validateOnly,
+        source: "webhook",
+      });
       results.push({
         ...base,
         skipped: false,
-        ok: true,
-        gclid,
-        saleAmount,
-        conversionDateTime,
-        job: {
-          id: jobPayload?.data?.id ?? jobId,
-          number: jobPayload?.data?.number ?? null,
-          name: jobPayload?.data?.name ?? null,
-          awarded_date: awardedDate,
-          current_stage: jobPayload?.data?.current_stage ?? null,
-        },
-        customer: customer
-          ? {
-              id: customer.id ?? customer?.data?.id ?? null,
-              first_name:
-                customer.first_name ?? customer?.data?.first_name ?? null,
-              last_name:
-                customer.last_name ?? customer?.data?.last_name ?? null,
-              email: customer.email ?? customer?.data?.email ?? null,
-              custom_fields:
-                customer.custom_fields ?? customer?.data?.custom_fields ?? null,
-            }
-          : null,
-        jobPayload,
-        financialPayload,
-        financialError,
-        googleAds,
+        ok: processed.ok,
+        gclid: processed.gclid,
+        saleAmount: processed.saleAmount,
+        conversionDateTime: processed.conversionDateTime,
+        transactionId: processed.transactionId,
+        job: processed.job,
+        customer: processed.customer,
+        financialError: processed.financialError,
+        googleAds: processed.googleAds,
       });
     } catch (err) {
       error("Failed processing event:", {

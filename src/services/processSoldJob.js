@@ -1,0 +1,166 @@
+import {
+  getJobWithCustomer,
+  getFinancialSummary,
+  extractGclid,
+  extractSaleAmount,
+  hasUploadableSaleAmount,
+} from "./leap.js";
+import { uploadOfflineConversion } from "./googleads.js";
+import { toConversionTimestamp } from "../utils/time.js";
+import { config } from "../config.js";
+import { log, error } from "../utils/logger.js";
+
+/**
+ * Shared sold-job handler for webhook + backfill.
+ * Never uploads when GCLID is missing or sale amount is 0/null.
+ */
+export async function processSoldJob(jobId, { validateOnly = false, source = "webhook" } = {}) {
+  const jobPayload = await getJobWithCustomer(jobId);
+  const gclid = extractGclid(jobPayload);
+
+  let financialPayload = null;
+  let saleAmount = null;
+  let financialError = null;
+
+  try {
+    financialPayload = await getFinancialSummary(jobId);
+    saleAmount = extractSaleAmount(financialPayload);
+  } catch (finErr) {
+    financialError = {
+      message: finErr.message,
+      status: finErr.status ?? null,
+      body: finErr.body ?? null,
+    };
+  }
+
+  const customer = jobPayload?.data?.customer || null;
+  const awardedDate = jobPayload?.data?.awarded_date ?? null;
+  const conversionDateTime = toConversionTimestamp(
+    awardedDate,
+    config.googleAdsTimezone,
+  );
+  const customerName = customer
+    ? `${customer.first_name || ""} ${customer.last_name || ""}`.trim()
+    : "N/A";
+  const jobNumber = jobPayload?.data?.number || "N/A";
+  const transactionId = `leap-job-${jobId}`;
+
+  const baseLog = {
+    source,
+    jobId,
+    jobNumber,
+    customerName,
+    saleAmount,
+    gclid,
+    conversionDateTime,
+    transactionId,
+  };
+
+  if (!gclid) {
+    const result = {
+      status: "skipped",
+      reason: "No GCLID",
+    };
+    log("Google Ads upload result:", { ...baseLog, status: result.status, reason: result.reason });
+    return {
+      ok: true,
+      gclid,
+      saleAmount,
+      conversionDateTime,
+      transactionId,
+      jobPayload,
+      financialPayload,
+      financialError,
+      googleAds: result,
+      job: summarizeJob(jobPayload, jobId, awardedDate),
+      customer: summarizeCustomer(customer),
+    };
+  }
+
+  if (!hasUploadableSaleAmount(saleAmount)) {
+    const result = {
+      status: "pending",
+      reason: "Sale amount is 0 or missing — will retry on backfill",
+    };
+    log("Google Ads upload result:", { ...baseLog, status: result.status, reason: result.reason });
+    return {
+      ok: true,
+      gclid,
+      saleAmount,
+      conversionDateTime,
+      transactionId,
+      jobPayload,
+      financialPayload,
+      financialError,
+      googleAds: result,
+      job: summarizeJob(jobPayload, jobId, awardedDate),
+      customer: summarizeCustomer(customer),
+    };
+  }
+
+  let googleAds = null;
+  try {
+    googleAds = await uploadOfflineConversion({
+      gclid,
+      saleAmount,
+      conversionDateTime,
+      transactionId,
+      customer,
+      validateOnly,
+    });
+    log("Google Ads upload result:", {
+      ...baseLog,
+      status: googleAds.status,
+      requestId: googleAds.requestId,
+    });
+  } catch (googleErr) {
+    error("Google Ads upload failed:", {
+      message: googleErr.message,
+      status: googleErr.status,
+      body: googleErr.body,
+    });
+    googleAds = {
+      status: "error",
+      message: googleErr.message,
+      statusCode: googleErr.status ?? null,
+      body: googleErr.body ?? null,
+      requestBody: googleErr.requestBody ?? null,
+    };
+  }
+
+  return {
+    ok: googleAds.status !== "error",
+    gclid,
+    saleAmount,
+    conversionDateTime,
+    transactionId,
+    jobPayload,
+    financialPayload,
+    financialError,
+    googleAds,
+    job: summarizeJob(jobPayload, jobId, awardedDate),
+    customer: summarizeCustomer(customer),
+  };
+}
+
+function summarizeJob(jobPayload, jobId, awardedDate) {
+  return {
+    id: jobPayload?.data?.id ?? jobId,
+    number: jobPayload?.data?.number ?? null,
+    name: jobPayload?.data?.name ?? null,
+    awarded_date: awardedDate,
+    current_stage: jobPayload?.data?.current_stage ?? null,
+  };
+}
+
+function summarizeCustomer(customer) {
+  if (!customer) return null;
+  return {
+    id: customer.id ?? customer?.data?.id ?? null,
+    first_name: customer.first_name ?? customer?.data?.first_name ?? null,
+    last_name: customer.last_name ?? customer?.data?.last_name ?? null,
+    email: customer.email ?? customer?.data?.email ?? null,
+    custom_fields:
+      customer.custom_fields ?? customer?.data?.custom_fields ?? null,
+  };
+}
