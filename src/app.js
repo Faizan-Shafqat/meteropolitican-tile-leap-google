@@ -89,4 +89,28 @@ app.post("/admin/backfill", async (req, res) => {
   }
 });
 
+app.get("/admin/awarded-report", async (req, res) => {
+  const secret = req.query.key || req.headers["x-webhook-secret"];
+  if (!process.env.WEBHOOK_SECRET || secret !== process.env.WEBHOOK_SECRET) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+  try {
+    const { buildAwardedGclidReport } = await import(
+      "./services/awardedReport.js"
+    );
+    const withinDays = Number(req.query.withinDays || 91);
+    const onlyWithGclid = req.query.all !== "1";
+    const report = await buildAwardedGclidReport({
+      withinDays,
+      onlyWithGclid,
+    });
+    return res.status(200).json({ ok: true, report });
+  } catch (err) {
+    return res.status(500).json({
+      ok: false,
+      error: err.message,
+    });
+  }
+});
+
 export default app

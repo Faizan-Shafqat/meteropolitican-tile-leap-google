@@ -55,6 +55,12 @@ function findGclidInFields(fields) {
   return cleanGclidValue(gclidField?.value);
 }
 
+function parseAwardedMs(value) {
+  if (!value) return null;
+  const ms = new Date(value).getTime();
+  return Number.isNaN(ms) ? null : ms;
+}
+
 export async function getJobWithCustomer(jobId) {
   const qs = new URLSearchParams();
   qs.append("includes[]", "customer");
@@ -70,40 +76,81 @@ export async function getFinancialSummary(jobId) {
 }
 
 /**
- * List recent jobs and keep ones currently in the sold stage.
- * Recomputes from Leap each run — no persistent queue required.
+ * Jobs awarded within the last `withinDays` days, any current stage.
+ * Uses awardedOnly when Leap accepts it; always filters awarded_date in code.
  */
-export async function listSoldStageJobs({ limit = 100, maxPages = 5 } = {}) {
-  const soldName = config.soldStageName;
+export async function listAwardedJobsWithinDays({
+  withinDays = 90,
+  limit = 50,
+  maxPages = 20,
+} = {}) {
+  const cutoff = Date.now() - withinDays * 24 * 60 * 60 * 1000;
   const matches = [];
+  const seen = new Set();
+  let consecutiveOldPages = 0;
 
   for (let page = 1; page <= maxPages; page += 1) {
     const qs = new URLSearchParams();
     qs.set("limit", String(limit));
     qs.set("page", String(page));
+    // Prefer awarded jobs when the API supports it (ignored if unsupported).
+    qs.set("awarded_only", "1");
     qs.append("includes[]", "customer");
     qs.append("includes[]", "customer.custom_fields");
     qs.append("includes[]", "custom_fields");
 
-    const payload = await leapGet(`/jobs?${qs.toString()}`);
+    let payload;
+    try {
+      payload = await leapGet(`/jobs?${qs.toString()}`);
+    } catch (err) {
+      // Some tenants reject awarded_only — retry without it.
+      if (err.status === 400 || err.status === 422) {
+        const qs2 = new URLSearchParams();
+        qs2.set("limit", String(limit));
+        qs2.set("page", String(page));
+        qs2.append("includes[]", "customer");
+        qs2.append("includes[]", "customer.custom_fields");
+        qs2.append("includes[]", "custom_fields");
+        payload = await leapGet(`/jobs?${qs2.toString()}`);
+      } else {
+        throw err;
+      }
+    }
+
     const rows = payload?.data || [];
     if (!rows.length) break;
 
+    let pageHadRecentAward = false;
     for (const job of rows) {
-      const stageName =
-        job?.current_stage?.name ||
-        job?.stage?.name ||
-        job?.current_stage_name ||
-        null;
-      if (stageName === soldName) {
-        matches.push(job);
-      }
+      const id = String(job.id);
+      if (seen.has(id)) continue;
+      seen.add(id);
+
+      const awardedMs = parseAwardedMs(job.awarded_date);
+      if (awardedMs == null) continue;
+      if (awardedMs < cutoff) continue;
+
+      pageHadRecentAward = true;
+      matches.push(job);
+    }
+
+    if (pageHadRecentAward) {
+      consecutiveOldPages = 0;
+    } else {
+      consecutiveOldPages += 1;
+      // Listing is usually newest-first; stop after a few pages with no in-window awards.
+      if (consecutiveOldPages >= 3 && matches.length > 0) break;
     }
 
     if (rows.length < limit) break;
   }
 
   return matches;
+}
+
+/** @deprecated use listAwardedJobsWithinDays */
+export async function listSoldStageJobs(opts) {
+  return listAwardedJobsWithinDays(opts);
 }
 
 export function extractGclid(jobPayload) {
@@ -142,5 +189,9 @@ export function extractSaleAmount(financialPayload) {
 }
 
 export function hasUploadableSaleAmount(saleAmount) {
-  return saleAmount != null && !Number.isNaN(Number(saleAmount)) && Number(saleAmount) > 0;
+  return (
+    saleAmount != null &&
+    !Number.isNaN(Number(saleAmount)) &&
+    Number(saleAmount) > 0
+  );
 }

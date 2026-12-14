@@ -1,5 +1,5 @@
 import { config } from "../config.js";
-import { listSoldStageJobs } from "./leap.js";
+import { listAwardedJobsWithinDays } from "./leap.js";
 import { processSoldJob } from "./processSoldJob.js";
 import { uploadOfflineConversion } from "./googleads.js";
 import { isOutsideClickWindow } from "../utils/gclidAge.js";
@@ -17,10 +17,12 @@ function sleep(ms) {
 
 /**
  * Hourly Leap recompute (no disk).
+ * Scans jobs awarded in the last ~90 days (any stage), not only current Contract Paperwork.
  * - pending if amount <= 0
- * - skip if no GCLID
+ * - skip if no GCLID / held
  * - skip if click/awarded outside ~90 days
  * - skip if same amount already uploaded this process life
+ * - default dry-run (validateOnly) until BACKFILL_VALIDATE_ONLY=0
  * - throttle between jobs for Leap ~60 req/min
  * - ALERT logs on errors / stale pending
  */
@@ -51,11 +53,15 @@ export async function runSoldStageBackfill({ validateOnly } = {}) {
   };
 
   try {
-    log("Backfill starting for stage:", config.soldStageName, {
+    log("Backfill starting (awarded within 90 days, any stage):", {
       dryRun,
       heldJobIds: [...config.heldJobIds],
     });
-    const jobs = await listSoldStageJobs({ limit: 50, maxPages: 3 });
+    const jobs = await listAwardedJobsWithinDays({
+      withinDays: 90,
+      limit: 50,
+      maxPages: 20,
+    });
     summary.scanned = jobs.length;
 
     for (const job of jobs) {
