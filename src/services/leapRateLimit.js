@@ -20,22 +20,15 @@ export function isWebhookBusy() {
 }
 
 /**
- * Serialize Leap calls, pace by call (not by job), wait while webhook is busy,
- * and honor 429 retry_after.
+ * Serialize Leap calls and pace by call (not by job). Honor 429 retry_after.
+ * Does NOT wait on webhook-busy here — that would deadlock webhook→leapGet.
+ * Backfill pauses separately via waitForWebhookIdle / isWebhookBusy.
  */
 export function scheduleLeapCall(fn) {
   const run = async () => {
-    while (isWebhookBusy()) {
-      await sleep(250);
-    }
-
     const now = Date.now();
     const wait = Math.max(0, MIN_CALL_GAP_MS - (now - lastCallAt));
     if (wait > 0) await sleep(wait);
-
-    while (isWebhookBusy()) {
-      await sleep(250);
-    }
 
     lastCallAt = Date.now();
     try {
@@ -45,9 +38,6 @@ export function scheduleLeapCall(fn) {
         const retrySec = parseRetryAfter(err);
         log("Leap 429 — waiting before retry:", { retrySec });
         await sleep(retrySec * 1000);
-        while (isWebhookBusy()) {
-          await sleep(250);
-        }
         lastCallAt = Date.now();
         return await fn();
       }
