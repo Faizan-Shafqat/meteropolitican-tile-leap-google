@@ -59,6 +59,11 @@ export async function runSoldStageBackfill({ validateOnly } = {}) {
   const dryRun =
     validateOnly === true ||
     (validateOnly !== false && config.backfillValidateOnly);
+  const maxLive = Number(config.backfillMaxLivePerRun) || 0;
+  const allowlist = config.backfillAllowlistJobIds;
+  const hasAllowlist = allowlist.size > 0;
+  let liveWrites = 0;
+
   const summary = {
     scanned: 0,
     uploaded: 0,
@@ -69,8 +74,12 @@ export async function runSoldStageBackfill({ validateOnly } = {}) {
     agedOut: 0,
     alreadyUploaded: 0,
     cachedNoGclid: 0,
+    capped: 0,
+    notAllowlisted: 0,
     errors: 0,
     dryRun,
+    maxLivePerRun: maxLive || null,
+    allowlist: hasAllowlist ? [...allowlist] : null,
     jobs: [],
   };
 
@@ -80,6 +89,8 @@ export async function runSoldStageBackfill({ validateOnly } = {}) {
     log("Backfill starting (awarded within 90 days, any stage):", {
       dryRun,
       heldJobIds: [...config.heldJobIds],
+      maxLivePerRun: maxLive || null,
+      allowlist: hasAllowlist ? [...allowlist] : null,
     });
 
     const jobs = await listAwardedJobsWithinDays({
@@ -104,6 +115,26 @@ export async function runSoldStageBackfill({ validateOnly } = {}) {
           log("Backfill held job skipped:", {
             jobId,
             jobNumber: job.number,
+          });
+          continue;
+        }
+
+        if (hasAllowlist && !allowlist.has(String(jobId))) {
+          summary.notAllowlisted += 1;
+          summary.jobs.push({
+            jobId,
+            status: "skipped",
+            reason: "Not on BACKFILL_ALLOWLIST_JOB_IDS",
+          });
+          continue;
+        }
+
+        if (maxLive > 0 && liveWrites >= maxLive) {
+          summary.capped += 1;
+          summary.jobs.push({
+            jobId,
+            status: "capped",
+            reason: `BACKFILL_MAX_LIVE_PER_RUN=${maxLive} reached`,
           });
           continue;
         }
@@ -148,6 +179,18 @@ export async function runSoldStageBackfill({ validateOnly } = {}) {
             customerName,
             status: "skipped",
             reason: "No GCLID",
+          });
+          continue;
+        }
+
+        if (status === "held") {
+          summary.held += 1;
+          summary.jobs.push({
+            jobId,
+            jobNumber,
+            customerName,
+            status: "held",
+            reason: probe.googleAds?.reason || "held",
           });
           continue;
         }
@@ -256,9 +299,11 @@ export async function runSoldStageBackfill({ validateOnly } = {}) {
 
         if (liveStatus === "uploaded") {
           summary.uploaded += 1;
+          liveWrites += 1;
           uploadedAmounts.set(String(jobId), Number(probe.saleAmount));
         } else if (liveStatus === "validated") {
           summary.validated += 1;
+          liveWrites += 1;
           uploadedAmounts.set(String(jobId), Number(probe.saleAmount));
         } else if (liveStatus === "error") {
           summary.errors += 1;
@@ -282,7 +327,10 @@ export async function runSoldStageBackfill({ validateOnly } = {}) {
       agedOut: summary.agedOut,
       alreadyUploaded: summary.alreadyUploaded,
       cachedNoGclid: summary.cachedNoGclid,
+      capped: summary.capped,
+      notAllowlisted: summary.notAllowlisted,
       errors: summary.errors,
+      liveWrites,
     };
     log("Backfill finished:", finished);
     if (summary.errors > 0) {

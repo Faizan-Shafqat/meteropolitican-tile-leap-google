@@ -7,7 +7,7 @@ import {
 } from "./leap.js";
 import { uploadOfflineConversion } from "./googleads.js";
 import { toConversionTimestamp } from "../utils/time.js";
-import { config } from "../config.js";
+import { config, isTestCustomerName } from "../config.js";
 import { log, error } from "../utils/logger.js";
 
 /**
@@ -75,6 +75,32 @@ export async function processSoldJob(
     conversionDateTime,
     transactionId,
   };
+
+  if (isTestCustomerName(customerName)) {
+    const result = {
+      status: "held",
+      reason: "Test/QA customer name — blocked from Google Ads",
+    };
+    log("Google Ads upload result:", {
+      ...baseLog,
+      saleAmount: null,
+      status: result.status,
+      reason: result.reason,
+    });
+    return {
+      ok: true,
+      gclid,
+      saleAmount: null,
+      conversionDateTime,
+      transactionId,
+      jobPayload,
+      financialPayload: null,
+      financialError: null,
+      googleAds: result,
+      job: summarizeJob(jobPayload, jobId, awardedDate),
+      customer: summarizeCustomer(customer),
+    };
+  }
 
   if (!gclid) {
     const result = { status: "skipped", reason: "No GCLID" };
