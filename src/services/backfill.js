@@ -24,7 +24,7 @@ function sleep(ms) {
  * - throttle between jobs for Leap ~60 req/min
  * - ALERT logs on errors / stale pending
  */
-export async function runSoldStageBackfill({ validateOnly = false } = {}) {
+export async function runSoldStageBackfill({ validateOnly } = {}) {
   if (running) {
     log("Backfill skipped: already running");
     return { skipped: true, reason: "already_running" };
@@ -32,20 +32,29 @@ export async function runSoldStageBackfill({ validateOnly = false } = {}) {
 
   running = true;
   const started = Date.now();
+  // Default safe: dry-run until BACKFILL_VALIDATE_ONLY=0 is set in DO env.
+  const dryRun =
+    validateOnly === true ||
+    (validateOnly !== false && config.backfillValidateOnly);
   const summary = {
     scanned: 0,
     uploaded: 0,
     validated: 0,
     pending: 0,
     skipped: 0,
+    held: 0,
     agedOut: 0,
     alreadyUploaded: 0,
     errors: 0,
+    dryRun,
     jobs: [],
   };
 
   try {
-    log("Backfill starting for stage:", config.soldStageName);
+    log("Backfill starting for stage:", config.soldStageName, {
+      dryRun,
+      heldJobIds: [...config.heldJobIds],
+    });
     const jobs = await listSoldStageJobs({ limit: 50, maxPages: 3 });
     summary.scanned = jobs.length;
 
@@ -54,6 +63,17 @@ export async function runSoldStageBackfill({ validateOnly = false } = {}) {
       await sleep(config.backfillJobDelayMs);
 
       try {
+        if (config.heldJobIds.has(String(jobId))) {
+          summary.held += 1;
+          summary.jobs.push({
+            jobId,
+            status: "held",
+            reason: "Job ID is on HELD_JOB_IDS — manual approval required",
+          });
+          log("Backfill held job skipped:", { jobId });
+          continue;
+        }
+
         const probe = await processSoldJob(jobId, {
           probeOnly: true,
           source: "backfill-probe",
@@ -101,7 +121,7 @@ export async function runSoldStageBackfill({ validateOnly = false } = {}) {
 
         const prev = uploadedAmounts.get(String(jobId));
         if (
-          !validateOnly &&
+          !dryRun &&
           prev != null &&
           Number(prev) === Number(probe.saleAmount)
         ) {
@@ -123,7 +143,7 @@ export async function runSoldStageBackfill({ validateOnly = false } = {}) {
             conversionDateTime: probe.conversionDateTime,
             transactionId: probe.transactionId,
             customer: probe.customer,
-            validateOnly,
+            validateOnly: dryRun,
           });
           log("Google Ads upload result:", {
             source: "backfill",
@@ -131,6 +151,7 @@ export async function runSoldStageBackfill({ validateOnly = false } = {}) {
             saleAmount: probe.saleAmount,
             gclid: probe.gclid,
             status: googleAds.status,
+            dryRun,
             requestId: googleAds.requestId,
           });
         } catch (googleErr) {
@@ -170,11 +191,13 @@ export async function runSoldStageBackfill({ validateOnly = false } = {}) {
 
     const finished = {
       ms: Date.now() - started,
+      dryRun: summary.dryRun,
       scanned: summary.scanned,
       uploaded: summary.uploaded,
       validated: summary.validated,
       pending: summary.pending,
       skipped: summary.skipped,
+      held: summary.held,
       agedOut: summary.agedOut,
       alreadyUploaded: summary.alreadyUploaded,
       errors: summary.errors,

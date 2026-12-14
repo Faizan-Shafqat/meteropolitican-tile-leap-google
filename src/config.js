@@ -30,4 +30,14 @@ export const config = {
   ),
   // ~2 Leap GETs per job; 1200ms keeps well under 60 req/min.
   backfillJobDelayMs: Number(process.env.BACKFILL_JOB_DELAY_MS || 1200),
+  // Until explicitly approved, backfill only validateOnly (no live Google writes).
+  // Set BACKFILL_VALIDATE_ONLY=0 to allow live restatements.
+  backfillValidateOnly: process.env.BACKFILL_VALIDATE_ONLY !== "0",
+  // Manual holds (comma-separated Leap job IDs). Jane Rooney 8386085 until Bill confirms $847.
+  heldJobIds: new Set(
+    String(process.env.HELD_JOB_IDS || "8386085")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean),
+  ),
 };

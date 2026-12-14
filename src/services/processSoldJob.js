@@ -18,6 +18,31 @@ export async function processSoldJob(
   jobId,
   { validateOnly = false, probeOnly = false, source = "webhook" } = {},
 ) {
+  if (config.heldJobIds.has(String(jobId))) {
+    log("Google Ads upload result:", {
+      source,
+      jobId,
+      status: "held",
+      reason: "Job ID is on HELD_JOB_IDS — manual approval required",
+    });
+    return {
+      ok: true,
+      gclid: null,
+      saleAmount: null,
+      conversionDateTime: null,
+      transactionId: `leap-job-${jobId}`,
+      jobPayload: null,
+      financialPayload: null,
+      financialError: null,
+      googleAds: {
+        status: "held",
+        reason: "Job ID is on HELD_JOB_IDS — manual approval required",
+      },
+      job: { id: jobId },
+      customer: null,
+    };
+  }
+
   const jobPayload = await getJobWithCustomer(jobId);
   const gclid = extractGclid(jobPayload);
 
