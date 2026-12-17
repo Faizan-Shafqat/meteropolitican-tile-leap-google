@@ -44,12 +44,13 @@ export const config = {
       .filter(Boolean),
   ),
   // Manual holds (comma-separated Leap job IDs).
-  // Default: Jane Rooney 8386085 (Bill confirm $847) + Leap test jobs that validated in dry-run
+  // Default: Leap test jobs that validated in dry-run
   // (Configuration Value Testing $99, Requested Testing $399/$10k, Charlotte Test).
+  // Jane Rooney 8386085 released after Bill confirmed $847 is the full contract (Dec 15).
   heldJobIds: new Set(
     String(
       process.env.HELD_JOB_IDS ||
-        "8386085,8507909,8517632,8520400,8110902",
+        "8507909,8517632,8520400,8110902",
     )
       .split(",")
       .map((s) => s.trim())
